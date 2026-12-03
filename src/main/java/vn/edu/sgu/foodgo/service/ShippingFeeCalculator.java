@@ -9,6 +9,9 @@ public class ShippingFeeCalculator {
         if (orderTotal >= 300_000) {
             return 0;
         }
+        if (distanceKm <= 3) {
+            return 15_000;
+        }
         throw new UnsupportedOperationException("Chưa cài đặt");
     }
 }
