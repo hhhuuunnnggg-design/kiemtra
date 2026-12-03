@@ -22,7 +22,8 @@ public class DriverAssignmentService {
     }
 
     public String assign(String orderId) {
-        List<Driver> drivers = driverRepository.findAvailableNear(orderId).stream()
+        List<Driver> rawDrivers = driverRepository.findAvailableNear(orderId);
+        List<Driver> drivers = (rawDrivers == null ? List.<Driver>of() : rawDrivers).stream()
             .filter(d -> d.distanceKm() <= MAX_DISTANCE_KM)
             .sorted(Comparator.comparingDouble(Driver::distanceKm))
             .limit(MAX_ATTEMPTS)
