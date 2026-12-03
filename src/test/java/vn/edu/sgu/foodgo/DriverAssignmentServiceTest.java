@@ -114,4 +114,18 @@ class DriverAssignmentServiceTest {
         verify(eventPublisher).publish("ORDER_WAITING", "ORD-1");
         verify(eventPublisher, never()).publish("DRIVER_ASSIGNED", "ORD-1");
     }
+
+    @Test
+    @DisplayName("C5-05: Chỉ có tài xế 6 km -> không gọi tryReserve, publish ORDER_WAITING và ném NoDriverAvailableException")
+    void shouldSkipDriversBeyondFiveKm() {
+        when(driverRepository.findAvailableNear("ORD-1")).thenReturn(List.of(
+            new Driver("D-FAR", 6.0)
+        ));
+
+        assertThatThrownBy(() -> service.assign("ORD-1"))
+            .isInstanceOf(NoDriverAvailableException.class);
+
+        verify(driverRepository, never()).tryReserve(anyString(), anyString());
+        verify(eventPublisher).publish("ORDER_WAITING", "ORD-1");
+    }
 }
