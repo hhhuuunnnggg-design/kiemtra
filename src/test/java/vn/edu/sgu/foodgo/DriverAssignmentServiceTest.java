@@ -26,13 +26,25 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * CÂU 5 – TDD + Mock: DriverAssignmentService.assign (2đ)
+ * Yêu cầu đề bài:
+ * - Phát triển hàm assign(orderId) theo TDD (mỗi bước một cặp commit red -> green) với mọi phụ thuộc là mock.
+ * - Đặc tả:
+ *   R1: Gọi findAvailableNear(orderId) (có thể trả danh sách chưa sắp xếp). Bỏ qua tài xế cách > 5 km.
+ *   R2: Thử giữ tài xế gần nhất trước bằng tryReserve(driverId, orderId). Nếu true -> publish "DRIVER_ASSIGNED" và trả driverId.
+ *   R3: Nếu tryReserve trả false -> thử tiếp tài xế gần kế tiếp.
+ *   R4: Tối đa 3 lần thử. Danh sách rỗng, hết tài xế hợp lệ, hoặc thất bại cả 3 lần -> publish "ORDER_WAITING"
+ *       rồi ném NoDriverAvailableException.
+ *   R5: Không bao giờ publish "DRIVER_ASSIGNED" khi thất bại và không publish cả 2 sự kiện trong 1 lần gọi.
+ */
 @ExtendWith(MockitoExtension.class)
 class DriverAssignmentServiceTest {
 
-    @Mock
+    @Mock // Giả lập repository tìm tài xế và giữ chỗ tài xế
     private DriverRepository driverRepository;
 
-    @Mock
+    @Mock // Giả lập kênh phát sự kiện hệ thống
     private EventPublisher eventPublisher;
 
     private DriverAssignmentService service;
@@ -42,6 +54,7 @@ class DriverAssignmentServiceTest {
         service = new DriverAssignmentService(driverRepository, eventPublisher);
     }
 
+    // C5-01 (R2): Trường hợp cơ bản – có 1 tài xế 2 km, tryReserve trả true -> trả về "D1" và publish "DRIVER_ASSIGNED".
     @Test
     @DisplayName("C5-01: Một tài xế 2 km, tryReserve trả true -> trả về id đó và publish DRIVER_ASSIGNED")
     void shouldAssignSingleAvailableDriver() {
@@ -56,6 +69,8 @@ class DriverAssignmentServiceTest {
         verify(eventPublisher).publish("DRIVER_ASSIGNED", "ORD-1");
     }
 
+    // C5-02 (R1 - sắp xếp): Repository trả danh sách chưa sắp xếp (4.5 / 1.2 / 3.0 km).
+    // Dùng InOrder chứng minh tài xế gần nhất (1.2 km) được tryReserve trước, các tài xế xa hơn không bị gọi.
     @Test
     @DisplayName("C5-02: Ba tài xế 4.5 / 1.2 / 3.0 km (chưa sắp xếp) -> tài xế 1.2 km được thử trước (InOrder)")
     void shouldTryNearestDriverFirstWhenRepositoryReturnsUnsorted() {
@@ -77,6 +92,7 @@ class DriverAssignmentServiceTest {
         verify(driverRepository, never()).tryReserve("D-3.0", "ORD-1");
     }
 
+    // C5-03 (R3 - thử tiếp khi bận): Tài xế gần nhất D1 trả false -> thử tiếp D2 trả true -> trả về "D2".
     @Test
     @DisplayName("C5-03: Tài xế gần nhất trả false, tài xế thứ hai trả true -> trả về tài xế thứ hai")
     void shouldFallbackToNextDriverWhenNearestTryReserveReturnsFalse() {
@@ -96,6 +112,9 @@ class DriverAssignmentServiceTest {
         inOrder.verify(eventPublisher).publish("DRIVER_ASSIGNED", "ORD-1");
     }
 
+    // C5-04 (R4 - giới hạn tối đa 3 lần thử): Có 5 tài xế đều trả false.
+    // Kiểm tra tryReserve chỉ được gọi đúng times(3), sau đó publish "ORDER_WAITING" (không publish "DRIVER_ASSIGNED")
+    // và ném NoDriverAvailableException.
     @Test
     @DisplayName("C5-04: Năm tài xế đều trả false -> tryReserve đúng 3 lần, publish ORDER_WAITING, ném NoDriverAvailableException")
     void shouldLimitToThreeAttemptsAndPublishOrderWaitingWhenAllFail() {
@@ -116,6 +135,8 @@ class DriverAssignmentServiceTest {
         verify(eventPublisher, never()).publish("DRIVER_ASSIGNED", "ORD-1");
     }
 
+    // C5-05 (R1 - lọc > 5 km): Chỉ có tài xế cách 6.0 km -> bị loại ngay từ bước lọc,
+    // không gọi tryReserve lần nào (never()), publish "ORDER_WAITING" và ném NoDriverAvailableException.
     @Test
     @DisplayName("C5-05: Chỉ có tài xế 6 km -> không gọi tryReserve, publish ORDER_WAITING và ném NoDriverAvailableException")
     void shouldSkipDriversBeyondFiveKm() {
@@ -130,6 +151,10 @@ class DriverAssignmentServiceTest {
         verify(eventPublisher).publish("ORDER_WAITING", "ORD-1");
     }
 
+    // C5-06 (R5 - mỗi lần gọi chỉ phát đúng 1 sự kiện):
+    // Dùng ArgumentCaptor<String> bắt tham số loại sự kiện truyền vào eventPublisher.publish(...).
+    // Kiểm tra cả nhánh thành công (biên đúng 5.0 km vẫn hợp lệ -> đúng 1 sự kiện "DRIVER_ASSIGNED")
+    // lẫn nhánh thất bại khi repo trả null -> đúng 1 sự kiện "ORDER_WAITING" và ném NoDriverAvailableException.
     @Test
     @DisplayName("C5-06: Dùng ArgumentCaptor<String> xác nhận chỉ đúng 1 sự kiện được phát ở mỗi trường hợp")
     void shouldPublishExactlyOneEventInBothSuccessAndFailureCases() {

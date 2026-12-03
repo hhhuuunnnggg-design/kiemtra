@@ -43,6 +43,7 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.PLACED)
             throw new CancelNotAllowedException("Trạng thái " + order.getStatus());
         Instant deadline = order.getCreatedAt().plus(Duration.ofMinutes(5));
+        // Lỗi 1 (đã sửa): chỉ từ chối khi quá 5 phút (isAfter), đúng mốc 5 phút vẫn cho hủy
         if (clock.instant().isAfter(deadline))
             throw new CancelNotAllowedException("Quá thời gian hủy");
         try {
@@ -52,6 +53,7 @@ public class OrderService {
             notificationService.send(order.getCustomerId(), "Đơn " + orderId + " đã hủy");
         } catch (PaymentException e) {
             order.setStatus(OrderStatus.REFUND_PENDING);
+            // Lỗi 2 (đã sửa): phải lưu trạng thái REFUND_PENDING xuống repository trước khi gửi thông báo
             orderRepository.save(order);
             notificationService.send(order.getCustomerId(), "Đơn " + orderId + " chờ hoàn tiền");
         }

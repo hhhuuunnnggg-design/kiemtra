@@ -23,17 +23,20 @@ public class DriverAssignmentService {
 
     public String assign(String orderId) {
         List<Driver> rawDrivers = driverRepository.findAvailableNear(orderId);
+        // R1 & R4: Xử lý an toàn nếu repo trả null, lọc tài xế <= 5 km, sắp xếp gần -> xa, lấy tối đa 3 người
         List<Driver> drivers = (rawDrivers == null ? List.<Driver>of() : rawDrivers).stream()
             .filter(d -> d.distanceKm() <= MAX_DISTANCE_KM)
             .sorted(Comparator.comparingDouble(Driver::distanceKm))
             .limit(MAX_ATTEMPTS)
             .toList();
+        // R2 & R3: Thử giữ từng tài xế theo thứ tự gần nhất; thành công thì phát DRIVER_ASSIGNED và trả về id
         for (Driver driver : drivers) {
             if (driverRepository.tryReserve(driver.id(), orderId)) {
                 eventPublisher.publish("DRIVER_ASSIGNED", orderId);
                 return driver.id();
             }
         }
+        // R4 & R5: Hết tài xế hoặc thử 3 lần đều thất bại -> chỉ phát ORDER_WAITING và ném NoDriverAvailableException
         eventPublisher.publish("ORDER_WAITING", orderId);
         throw new NoDriverAvailableException("Không tìm thấy tài xế cho đơn " + orderId);
     }

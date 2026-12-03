@@ -38,6 +38,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+/**
+ * CÂU 4 – Mock test tìm lỗi: OrderService.cancel (2đ)
+ * Yêu cầu đề bài:
+ * - Code gốc của OrderService.cancel có 2 lỗi. Phải viết test theo đặc tả để chạy lộ lỗi, sau đó sửa code cho xanh hết.
+ * - Đặc tả:
+ *   1. Không tìm thấy đơn -> OrderNotFoundException.
+ *   2. Trạng thái khác PLACED -> CancelNotAllowedException, không gọi PaymentGateway.
+ *   3. Hủy hợp lệ khi clock.instant() <= createdAt + 5 phút (đúng 5 phút vẫn hủy được); quá 5 phút -> CancelNotAllowedException.
+ *   4. Thành công: refund(orderId, total) trước -> đặt CANCELLED -> save(order) -> send(customerId, ...).
+ *   5. Nếu refund ném PaymentException -> đặt REFUND_PENDING -> vẫn save(order) và send(...) -> không ném lỗi ra ngoài.
+ * - Hai lỗi đã phát hiện trong code gốc:
+ *   + Lỗi 1 (lộ ở C4-02): dòng 46 dùng `!clock.instant().isBefore(deadline)` nên đúng 5 phút bị từ chối -> sửa thành `isAfter(deadline)`.
+ *   + Lỗi 2 (lộ ở C4-05): nhánh catch (PaymentException) quên gọi `orderRepository.save(order)` -> bổ sung save(order).
+ */
 @ExtendWith(MockitoExtension.class)
 class OrderServiceCancelTest {
 
@@ -80,6 +94,9 @@ class OrderServiceCancelTest {
         );
     }
 
+    // C4-01: Hủy hợp lệ sau 2 phút.
+    // Dùng InOrder để ép đúng thứ tự gọi hàm: paymentGateway.refund -> orderRepository.save -> notificationService.send.
+    // Dùng ArgumentCaptor<Order> xác nhận đơn lưu xuống có trạng thái CANCELLED.
     @Test
     @DisplayName("C4-01: Hủy sau 2 phút -> đúng thứ tự refund -> save -> send, trạng thái CANCELLED")
     void shouldCancelOrderInCorrectOrderWithinTimeWindow() {
@@ -97,6 +114,8 @@ class OrderServiceCancelTest {
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
 
+    // C4-02: Biên thời gian đúng 5 phút (createdAt = NOW - 5 phút).
+    // Test này FAIL trước khi sửa do code gốc viết `!clock.instant().isBefore(deadline)` thay vì `isAfter(deadline)`.
     @Test
     @DisplayName("C4-02: Hủy đúng 5 phút -> vẫn hủy thành công")
     void shouldAllowCancelAtExactFiveMinuteBoundary() {
@@ -112,6 +131,7 @@ class OrderServiceCancelTest {
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
 
+    // C4-03: Quá hạn 1 giây (5 phút 1 giây) -> ném CancelNotAllowedException và không hoàn tiền (verifyNoInteractions).
     @Test
     @DisplayName("C4-03: Hủy sau 5 phút 1 giây -> CancelNotAllowedException và không gọi PaymentGateway")
     void shouldRejectCancelAfterFiveMinutesAndOneSecond() {
@@ -124,6 +144,7 @@ class OrderServiceCancelTest {
         verifyNoInteractions(paymentGateway);
     }
 
+    // C4-04: Đơn đang giao (DELIVERING != PLACED) -> bị từ chối hủy và không gọi PaymentGateway.
     @Test
     @DisplayName("C4-04: Đơn đang DELIVERING -> CancelNotAllowedException và không hoàn tiền")
     void shouldRejectCancelWhenOrderIsDelivering() {
@@ -136,6 +157,10 @@ class OrderServiceCancelTest {
         verifyNoInteractions(paymentGateway);
     }
 
+    // C4-05: Cổng thanh toán lỗi khi refund (dùng doThrow cho hàm void).
+    // Đơn phải được lưu với trạng thái REFUND_PENDING và vẫn gửi thông báo cho khách, không văng exception ra ngoài.
+    // Test này FAIL trước khi sửa vì nhánh catch trong code gốc thiếu `orderRepository.save(order)`.
+    // Kết thúc bằng verifyNoMoreInteractions(...) để chắc chắn không có lời gọi thừa nào tới các mock.
     @Test
     @DisplayName("C4-05: refund ném PaymentException -> lưu REFUND_PENDING, gửi thông báo, verifyNoMoreInteractions")
     void shouldSaveRefundPendingAndNotifyWhenRefundFails() {
@@ -157,6 +182,7 @@ class OrderServiceCancelTest {
         verifyNoMoreInteractions(orderRepository, paymentGateway, notificationService);
     }
 
+    // C4-06: Đơn không tồn tại -> ném OrderNotFoundException, không đụng PaymentGateway và NotificationService.
     @Test
     @DisplayName("C4-06: Không tìm thấy đơn -> OrderNotFoundException và không gọi PaymentGateway")
     void shouldThrowOrderNotFoundWhenOrderMissing() {
