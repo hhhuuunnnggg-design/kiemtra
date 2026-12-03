@@ -43,7 +43,7 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.PLACED)
             throw new CancelNotAllowedException("Trạng thái " + order.getStatus());
         Instant deadline = order.getCreatedAt().plus(Duration.ofMinutes(5));
-        if (!clock.instant().isBefore(deadline))
+        if (clock.instant().isAfter(deadline))
             throw new CancelNotAllowedException("Quá thời gian hủy");
         try {
             paymentGateway.refund(orderId, order.getTotal());
@@ -52,6 +52,7 @@ public class OrderService {
             notificationService.send(order.getCustomerId(), "Đơn " + orderId + " đã hủy");
         } catch (PaymentException e) {
             order.setStatus(OrderStatus.REFUND_PENDING);
+            orderRepository.save(order);
             notificationService.send(order.getCustomerId(), "Đơn " + orderId + " chờ hoàn tiền");
         }
     }
