@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -127,5 +128,28 @@ class DriverAssignmentServiceTest {
 
         verify(driverRepository, never()).tryReserve(anyString(), anyString());
         verify(eventPublisher).publish("ORDER_WAITING", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("C5-06: Dùng ArgumentCaptor<String> xác nhận chỉ đúng 1 sự kiện được phát ở mỗi trường hợp")
+    void shouldPublishExactlyOneEventInBothSuccessAndFailureCases() {
+        when(driverRepository.findAvailableNear("ORD-OK"))
+            .thenReturn(List.of(new Driver("D-EDGE", 5.0)));
+        when(driverRepository.tryReserve("D-EDGE", "ORD-OK")).thenReturn(true);
+
+        String assigned = service.assign("ORD-OK");
+        assertThat(assigned).isEqualTo("D-EDGE");
+
+        ArgumentCaptor<String> successEventCaptor = ArgumentCaptor.forClass(String.class);
+        verify(eventPublisher, times(1)).publish(successEventCaptor.capture(), eq("ORD-OK"));
+        assertThat(successEventCaptor.getAllValues()).containsExactly("DRIVER_ASSIGNED");
+
+        when(driverRepository.findAvailableNear("ORD-EMPTY")).thenReturn(null);
+        assertThatThrownBy(() -> service.assign("ORD-EMPTY"))
+            .isInstanceOf(NoDriverAvailableException.class);
+
+        ArgumentCaptor<String> failEventCaptor = ArgumentCaptor.forClass(String.class);
+        verify(eventPublisher, times(1)).publish(failEventCaptor.capture(), eq("ORD-EMPTY"));
+        assertThat(failEventCaptor.getAllValues()).containsExactly("ORDER_WAITING");
     }
 }
