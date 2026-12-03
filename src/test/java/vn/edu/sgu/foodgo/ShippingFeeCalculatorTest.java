@@ -33,7 +33,10 @@ class ShippingFeeCalculatorTest {
         "10.01, 300000, 0",
         "20, 300000, 0",
         "0.01, 299999, 15000",
-        "3, 299999, 15000"
+        "3, 299999, 15000",
+        "3.01, 299999, 20000",
+        "3.1, 200000, 20000",
+        "10, 299999, 50000"
     })
     void shouldCalculateShippingFee(double distanceKm, long orderTotal, long expectedFee) {
         assertThat(calculator.calculate(distanceKm, orderTotal)).isEqualTo(expectedFee);
