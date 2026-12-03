@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import vn.edu.sgu.foodgo.service.ShippingFeeCalculator;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ShippingFeeCalculatorTest {
@@ -22,5 +23,17 @@ class ShippingFeeCalculatorTest {
     void shouldThrowExceptionWhenDistanceOutOfRange(double distanceKm, long orderTotal) {
         assertThatThrownBy(() -> calculator.calculate(distanceKm, orderTotal))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "distanceKm={0}, orderTotal={1} -> fee={2}")
+    @DisplayName("C1-02: Tính phí giao hàng theo khoảng cách và giá trị đơn hàng (R2-R5)")
+    @CsvSource({
+        "0.01, 300000, 0",
+        "3, 300000, 0",
+        "10.01, 300000, 0",
+        "20, 300000, 0"
+    })
+    void shouldCalculateShippingFee(double distanceKm, long orderTotal, long expectedFee) {
+        assertThat(calculator.calculate(distanceKm, orderTotal)).isEqualTo(expectedFee);
     }
 }
