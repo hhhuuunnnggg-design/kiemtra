@@ -13,6 +13,6 @@ public class ShippingFeeCalculator {
             return 15_000;
         }
         long extraKm = (long) Math.ceil(distanceKm) - 3;
-        return 15_000 + extraKm * 5_000;
+        return Math.min(50_000, 15_000 + extraKm * 5_000);
     }
 }
