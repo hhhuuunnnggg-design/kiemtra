@@ -8,6 +8,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import vn.edu.sgu.foodgo.domain.Driver;
+import vn.edu.sgu.foodgo.exception.NoDriverAvailableException;
 import vn.edu.sgu.foodgo.repo.DriverRepository;
 import vn.edu.sgu.foodgo.repo.EventPublisher;
 import vn.edu.sgu.foodgo.service.DriverAssignmentService;
@@ -15,8 +16,12 @@ import vn.edu.sgu.foodgo.service.DriverAssignmentService;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -88,5 +93,25 @@ class DriverAssignmentServiceTest {
         inOrder.verify(driverRepository).tryReserve("D1", "ORD-1");
         inOrder.verify(driverRepository).tryReserve("D2", "ORD-1");
         inOrder.verify(eventPublisher).publish("DRIVER_ASSIGNED", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("C5-04: Năm tài xế đều trả false -> tryReserve đúng 3 lần, publish ORDER_WAITING, ném NoDriverAvailableException")
+    void shouldLimitToThreeAttemptsAndPublishOrderWaitingWhenAllFail() {
+        when(driverRepository.findAvailableNear("ORD-1")).thenReturn(List.of(
+            new Driver("D1", 1.0),
+            new Driver("D2", 2.0),
+            new Driver("D3", 3.0),
+            new Driver("D4", 4.0),
+            new Driver("D5", 4.5)
+        ));
+        when(driverRepository.tryReserve(anyString(), eq("ORD-1"))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.assign("ORD-1"))
+            .isInstanceOf(NoDriverAvailableException.class);
+
+        verify(driverRepository, times(3)).tryReserve(anyString(), eq("ORD-1"));
+        verify(eventPublisher).publish("ORDER_WAITING", "ORD-1");
+        verify(eventPublisher, never()).publish("DRIVER_ASSIGNED", "ORD-1");
     }
 }
