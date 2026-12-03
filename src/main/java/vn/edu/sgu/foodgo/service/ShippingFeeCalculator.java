@@ -6,6 +6,9 @@ public class ShippingFeeCalculator {
         if (distanceKm <= 0 || distanceKm > 20) {
             throw new IllegalArgumentException("Khoảng cách không hợp lệ: " + distanceKm);
         }
+        if (orderTotal >= 300_000) {
+            return 0;
+        }
         throw new UnsupportedOperationException("Chưa cài đặt");
     }
 }
