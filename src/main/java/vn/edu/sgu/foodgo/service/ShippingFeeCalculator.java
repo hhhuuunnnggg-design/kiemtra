@@ -12,6 +12,7 @@ public class ShippingFeeCalculator {
         if (distanceKm <= 3) {
             return 15_000;
         }
-        throw new UnsupportedOperationException("Chưa cài đặt");
+        long extraKm = (long) Math.ceil(distanceKm) - 3;
+        return 15_000 + extraKm * 5_000;
     }
 }
