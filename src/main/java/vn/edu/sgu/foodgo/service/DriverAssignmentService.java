@@ -11,6 +11,7 @@ import java.util.List;
 /** Câu 5 – phát triển theo TDD + mock. Xem đặc tả R1–R5 trong đề. */
 public class DriverAssignmentService {
     private static final int MAX_ATTEMPTS = 3;
+    private static final double MAX_DISTANCE_KM = 5.0;
 
     private final DriverRepository driverRepository;
     private final EventPublisher eventPublisher;
@@ -22,6 +23,7 @@ public class DriverAssignmentService {
 
     public String assign(String orderId) {
         List<Driver> drivers = driverRepository.findAvailableNear(orderId).stream()
+            .filter(d -> d.distanceKm() <= MAX_DISTANCE_KM)
             .sorted(Comparator.comparingDouble(Driver::distanceKm))
             .limit(MAX_ATTEMPTS)
             .toList();
