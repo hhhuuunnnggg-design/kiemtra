@@ -21,10 +21,11 @@ public class DriverAssignmentService {
         List<Driver> drivers = driverRepository.findAvailableNear(orderId).stream()
             .sorted(Comparator.comparingDouble(Driver::distanceKm))
             .toList();
-        Driver first = drivers.get(0);
-        if (driverRepository.tryReserve(first.id(), orderId)) {
-            eventPublisher.publish("DRIVER_ASSIGNED", orderId);
-            return first.id();
+        for (Driver driver : drivers) {
+            if (driverRepository.tryReserve(driver.id(), orderId)) {
+                eventPublisher.publish("DRIVER_ASSIGNED", orderId);
+                return driver.id();
+            }
         }
         throw new UnsupportedOperationException("Chưa cài đặt");
     }
