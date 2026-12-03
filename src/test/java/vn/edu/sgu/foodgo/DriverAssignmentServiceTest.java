@@ -70,4 +70,23 @@ class DriverAssignmentServiceTest {
         verify(driverRepository, never()).tryReserve("D-4.5", "ORD-1");
         verify(driverRepository, never()).tryReserve("D-3.0", "ORD-1");
     }
+
+    @Test
+    @DisplayName("C5-03: Tài xế gần nhất trả false, tài xế thứ hai trả true -> trả về tài xế thứ hai")
+    void shouldFallbackToNextDriverWhenNearestTryReserveReturnsFalse() {
+        when(driverRepository.findAvailableNear("ORD-1")).thenReturn(List.of(
+            new Driver("D1", 1.0),
+            new Driver("D2", 2.5)
+        ));
+        when(driverRepository.tryReserve("D1", "ORD-1")).thenReturn(false);
+        when(driverRepository.tryReserve("D2", "ORD-1")).thenReturn(true);
+
+        String assigned = service.assign("ORD-1");
+
+        assertThat(assigned).isEqualTo("D2");
+        InOrder inOrder = inOrder(driverRepository, eventPublisher);
+        inOrder.verify(driverRepository).tryReserve("D1", "ORD-1");
+        inOrder.verify(driverRepository).tryReserve("D2", "ORD-1");
+        inOrder.verify(eventPublisher).publish("DRIVER_ASSIGNED", "ORD-1");
+    }
 }
