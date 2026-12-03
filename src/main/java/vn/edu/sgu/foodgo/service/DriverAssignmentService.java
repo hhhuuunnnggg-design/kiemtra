@@ -4,6 +4,7 @@ import vn.edu.sgu.foodgo.domain.Driver;
 import vn.edu.sgu.foodgo.repo.DriverRepository;
 import vn.edu.sgu.foodgo.repo.EventPublisher;
 
+import java.util.Comparator;
 import java.util.List;
 
 /** Câu 5 – phát triển theo TDD + mock. Xem đặc tả R1–R5 trong đề. */
@@ -17,7 +18,9 @@ public class DriverAssignmentService {
     }
 
     public String assign(String orderId) {
-        List<Driver> drivers = driverRepository.findAvailableNear(orderId);
+        List<Driver> drivers = driverRepository.findAvailableNear(orderId).stream()
+            .sorted(Comparator.comparingDouble(Driver::distanceKm))
+            .toList();
         Driver first = drivers.get(0);
         if (driverRepository.tryReserve(first.id(), orderId)) {
             eventPublisher.publish("DRIVER_ASSIGNED", orderId);
